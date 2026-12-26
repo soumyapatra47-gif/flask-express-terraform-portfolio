@@ -1,0 +1,48 @@
+name: Validate portfolio
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r application/backend/requirements.txt
+      - run: python -m unittest -v
+        working-directory: application/backend
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: application/frontend/package-lock.json
+      - run: npm ci
+        working-directory: application/frontend
+      - run: npm test
+        working-directory: application/frontend
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.10.5'
+      - run: bash scripts/validate.sh
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build --wait
+      - run: bash scripts/smoke-test.sh http://localhost:3000 http://localhost:5000
+      - if: always()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down

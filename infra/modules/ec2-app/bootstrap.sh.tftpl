@@ -1,0 +1,65 @@
+#!/bin/bash
+set -euxo pipefail
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -y
+apt-get install -y ca-certificates curl xz-utils python3 python3-venv
+id cloudtasks || useradd --system --create-home --shell /usr/sbin/nologin cloudtasks
+
+%{ if install_backend ~}
+install -d -m 755 /opt/cloudtasks/backend
+printf '%s' '${backend_app}' | base64 -d | gzip -d > /opt/cloudtasks/backend/app.py
+printf '%s' '${requirements}' | base64 -d | gzip -d > /opt/cloudtasks/backend/requirements.txt
+python3 -m venv /opt/cloudtasks/backend/.venv
+/opt/cloudtasks/backend/.venv/bin/pip install --no-cache-dir -r /opt/cloudtasks/backend/requirements.txt
+cat > /etc/systemd/system/flask-backend.service <<'UNIT'
+[Unit]
+Description=Flask Cloud Tasks backend
+After=network-online.target
+Wants=network-online.target
+[Service]
+User=cloudtasks
+WorkingDirectory=/opt/cloudtasks/backend
+ExecStart=/opt/cloudtasks/backend/.venv/bin/gunicorn --bind 0.0.0.0:5000 --workers 1 --threads 4 --access-logfile - app:app
+Restart=on-failure
+NoNewPrivileges=true
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now flask-backend
+%{ endif ~}
+%{ if install_frontend ~}
+install -d -m 755 /opt/cloudtasks/frontend/public
+printf '%s' '${frontend_app}' | base64 -d | gzip -d > /opt/cloudtasks/frontend/app.js
+printf '%s' '${frontend_package}' | base64 -d | gzip -d > /opt/cloudtasks/frontend/package.json
+printf '%s' '${frontend_lock}' | base64 -d | gzip -d > /opt/cloudtasks/frontend/package-lock.json
+printf '%s' '${frontend_html}' | base64 -d | gzip -d > /opt/cloudtasks/frontend/public/index.html
+cd /tmp
+node_archive=node-v${node_version}-linux-x64.tar.xz
+node_base=https://nodejs.org/dist/v${node_version}
+curl -fsSLO "$node_base/$node_archive"
+curl -fsSLO "$node_base/SHASUMS256.txt"
+grep " $node_archive$" SHASUMS256.txt | sha256sum -c -
+tar -xJf "$node_archive" -C /usr/local --strip-components=1
+cd /opt/cloudtasks/frontend
+PATH=/usr/local/bin:$PATH npm ci --omit=dev
+cat > /etc/systemd/system/express-frontend.service <<'UNIT'
+[Unit]
+Description=Express Cloud Tasks frontend
+After=network-online.target
+Wants=network-online.target
+[Service]
+User=cloudtasks
+WorkingDirectory=/opt/cloudtasks/frontend
+Environment=NODE_ENV=production
+Environment=FLASK_API_URL=${backend_url}
+Environment=PORT=3000
+ExecStart=/usr/local/bin/node app.js
+Restart=on-failure
+NoNewPrivileges=true
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now express-frontend
+%{ endif ~}

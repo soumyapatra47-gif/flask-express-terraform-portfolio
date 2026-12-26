@@ -1,0 +1,12 @@
+services:
+  flask-backend:
+    build: ./application/backend
+    ports: ["127.0.0.1:5000:5000"]
+  express-frontend:
+    build: ./application/frontend
+    environment:
+      FLASK_API_URL: http://flask-backend:5000
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      flask-backend:
+        condition: service_healthy

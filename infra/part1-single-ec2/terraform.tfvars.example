@@ -1,0 +1,5 @@
+region        = "ap-southeast-1"
+name          = "cloudtasks-one"
+allowed_cidr  = "203.0.113.10/32" # Replace with your actual public IPv4.
+instance_type = "t3.micro"
+# ssh_key_name = "your-existing-key"

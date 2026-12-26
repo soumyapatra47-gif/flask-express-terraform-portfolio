@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cloud Tasks | DevOps Portfolio</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#0d1724;color:#e8f1fb}
+main{max-width:700px;margin:75px auto;padding:28px;background:#162638;border:1px solid #34536a;border-radius:16px}
+h1{margin:0 0 4px}p{color:#b4c8d7}.badge{display:inline-block;color:#8ef6c4;background:#193e39;padding:6px 12px;border-radius:16px}
+form{display:flex;gap:8px;margin:28px 0}input{flex:1;min-width:80px;padding:12px;background:#0d1724;border:1px solid #54748d;color:white;border-radius:8px}
+button{background:#32c69a;color:#10251e;padding:10px;border:0;border-radius:8px;cursor:pointer;font-weight:650}
+li{display:flex;align-items:center;gap:8px;margin:12px 0}li span{flex:1;overflow-wrap:anywhere}ul{padding:0}.danger{background:#694153;color:#fff}.complete{text-decoration:line-through;color:#91a7b9}
+.small{font-size:.85rem;color:#91a7b9}#error{color:#ffaeae}
+</style></head>
+<body><main><p class="small">AWS • TERRAFORM • DOCKER • FLASK • EXPRESS</p><h1>Cloud Tasks</h1>
+<p>One application. Three infrastructure architectures.</p><div id="status" class="badge" role="status">Checking backend…</div>
+<form id="task-form"><label for="title" style="position:absolute;left:-9999px">Task title</label><input id="title" maxlength="180" placeholder="Add a task" required><button>Add</button></form>
+<div id="error" role="alert"></div><ul id="tasks"></ul><p class="small">Demo data is temporary. Do not enter sensitive information.</p>
+</main><script>
+const statusEl=document.querySelector("#status"), error=document.querySelector("#error"), list=document.querySelector("#tasks");
+async function api(path, options={}) {
+  const response=await fetch(path,options);
+  if(!response.ok) throw new Error("Request failed ("+response.status+")");
+  return response.status===204?null:response.json();
+}
+async function refresh(){
+  try{
+    await api("/api/backend-health");statusEl.textContent="Flask connected";
+    const tasks=await api("/api/tasks");list.replaceChildren();error.textContent="";
+    for(const task of tasks){
+      const item=document.createElement("li"),title=document.createElement("span");
+      title.textContent=task.title; if(task.completed) title.className="complete"; item.append(title);
+      const toggle=document.createElement("button");toggle.textContent=task.completed?"Undo":"Complete";
+      toggle.onclick=()=>change(task.id,"PUT",{completed:!task.completed});
+      const remove=document.createElement("button");remove.textContent="Delete";remove.className="danger";
+      remove.onclick=()=>change(task.id,"DELETE");item.append(toggle,remove);list.append(item);
+    }
+  }catch(e){statusEl.textContent="Backend unavailable";error.textContent=e.message;}
+}
+async function change(id,method,body){
+  try{await api("/api/tasks/"+encodeURIComponent(id),{method,headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});await refresh();}
+  catch(e){error.textContent=e.message;}
+}
+document.querySelector("#task-form").onsubmit=async(e)=>{
+  e.preventDefault();let title=document.querySelector("#title");
+  try{await api("/api/tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:title.value})});title.value="";await refresh();}
+  catch(e){error.textContent=e.message;}
+};
+refresh();
+</script></body></html>
